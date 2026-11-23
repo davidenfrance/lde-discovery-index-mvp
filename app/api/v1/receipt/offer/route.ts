@@ -11,7 +11,7 @@ import {
 } from "@/lib/gate-form";
 import { ensureGateSchema, insertGateOffer } from "@/lib/gate-offers";
 import { declaredQuery } from "@/lib/receipt";
-import { termsNotice } from "@/lib/terms";
+import { termsNotice, termsHash, TERMS_ID } from "@/lib/terms";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,8 @@ export async function POST(req: NextRequest) {
       firm?: string;
       verification?: string;
       language?: string;
+      terms_hash?: string;
+      terms_signature?: string;
     };
     if (!body.interrogator_key_id) {
       return NextResponse.json({ error: "interrogator_key_id_required" }, { status: 400 });
@@ -33,6 +35,21 @@ export async function POST(req: NextRequest) {
     if (interrogator_key_id.length !== 64) {
       return NextResponse.json({ error: "interrogator_key_id_must_be_ed25519_hex" }, { status: 400 });
     }
+
+    const currentTermsHash = termsHash();
+    if (!body.terms_hash || body.terms_hash.toLowerCase() !== currentTermsHash) {
+      return NextResponse.json(
+        {
+          error: "terms_hash_required",
+          terms_id: TERMS_ID,
+          terms_hash: currentTermsHash,
+          terms_url: termsNotice(req.url).terms_url,
+          note: "Supply the current terms_hash to acknowledge LDEDI-TERMS-1.0 before a receipt offer is issued.",
+        },
+        { status: 400 }
+      );
+    }
+
     const fee = feeFromEnv();
     const offer_id = "rec-" + randomUUID();
     const form_hash = formHash();
@@ -75,6 +92,11 @@ export async function POST(req: NextRequest) {
       form_hash,
       form_text: loadFormText(),
       terms: termsNotice(req.url),
+      terms_acknowledged: {
+        terms_id: TERMS_ID,
+        terms_hash: currentTermsHash,
+        acknowledged_at: new Date().toISOString(),
+      },
       interrogator_key_id,
       query,
       fee_amount: fee.fee_amount,
@@ -87,7 +109,7 @@ export async function POST(req: NextRequest) {
       index_statement: statement,
       index_signature,
       accept: "POST /api/v1/receipt/accept-mvp",
-      note: "Offer under FS-RECEIPT-1.0. Pay the stand-in 0.10 on accept-mvp to receive the signed receipt. This is not an LDI query and not GENIUS USD. LDEDI-TERMS-1.0 still governs the unpaid look.",
+      note: "Offer under FS-RECEIPT-1.0. Terms hash acknowledged. Pay the stand-in 0.10 on accept-mvp to receive the signed receipt. This is not an LDI query and not GENIUS USD.",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "receipt_offer_failed";
