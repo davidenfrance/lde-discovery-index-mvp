@@ -10,7 +10,7 @@ export const FORM_TEXT = `LONDON DIGITAL ESCROW LIMITED
 Discovery Index
 Receipt Contract
 Standard form FS-RECEIPT-1.0
-This is a contract for a paid, signed, time-limited receipt of what the London Digital Escrow Discovery Index served on one request. The amount of the fee is not set out in this form so that the fee may be changed without issuing a new form.
+This is a contract for a paid, signed, time-limited receipt of what the London Digital Escrow Discovery Index served on one request.\nCurrent charge: Receipts are currently issued free of charge; a fee may be introduced in future. While receipts are issued free of charge, no fee is collected, and references in this form to a fee, to payment or to cleared funds apply once a fee applies. The amount of the fee is not set out in this form so that the fee may be changed without issuing a new form.
 Governing law: England and Wales. Form date: 7 September 2026.
 Purpose of this form
 This form records what a person (including a person acting through software) buys when they pay the receipt fee. It is intended to be read and, if necessary, construed by a solicitor and counsel in England and Wales. Technical labels used in systems are explained in ordinary language. Nothing in this form depends on the enquirer using any particular device brand.
