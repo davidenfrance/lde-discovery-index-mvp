@@ -10,7 +10,7 @@ import {
   signIndexMessage,
 } from "@/lib/gate-form";
 import { ensureGateSchema, insertGateOffer } from "@/lib/gate-offers";
-import { declaredQuery } from "@/lib/receipt";
+import { declaredQuery, offerTtlMs, receiptTtlMs, lifetimeNote } from "@/lib/receipt";
 import { termsNotice, termsHash, TERMS_ID } from "@/lib/terms";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
     const fee = feeFromEnv();
     const offer_id = "rec-" + randomUUID();
     const form_hash = formHash();
-    const quote_expires_at = new Date(Date.now() + 120 * 1000).toISOString();
+    const quote_expires_at = new Date(Date.now() + offerTtlMs()).toISOString();
     const query = declaredQuery(body);
     const query_json = JSON.stringify(query);
     const statement = canonicalOffer({
@@ -109,6 +109,9 @@ export async function POST(req: NextRequest) {
       amount_charged_currency: "USD",
       receipt_cost_note: "Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
       quote_expires_at,
+      quote_valid_for_seconds: Math.round(offerTtlMs() / 1000),
+      receipt_valid_for_seconds: Math.round(receiptTtlMs() / 1000),
+      lifetime_note: lifetimeNote(),
       will_return: ["ldedi-query-receipt-1.0", "envelope", "served rows for this query"],
       index_statement: statement,
       index_signature,

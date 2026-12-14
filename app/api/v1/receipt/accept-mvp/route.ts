@@ -9,7 +9,7 @@ import {
   MVP_RAIL,
 } from "@/lib/gate-form";
 import { ensureGateSchema, getGateOffer, markGateAccepted } from "@/lib/gate-offers";
-import { declaredQuery, issueQueryReceipts } from "@/lib/receipt";
+import { declaredQuery, issueQueryReceipts, lifetimeNote } from "@/lib/receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "offer_already_accepted" }, { status: 409 });
     }
     if (new Date(offer.quote_expires_at).getTime() < Date.now()) {
-      return NextResponse.json({ error: "offer_expired" }, { status: 410 });
+      return NextResponse.json({ error: "offer_expired", hint: "Request a new offer. " + lifetimeNote() }, { status: 410 });
     }
     if (normalizeHex(offer.interrogator_key_id) !== normalizeHex(body.interrogator_key_id)) {
       return NextResponse.json({ error: "interrogator_key_mismatch" }, { status: 403 });
