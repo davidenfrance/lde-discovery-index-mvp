@@ -57,7 +57,7 @@ the capability record or records served;
 a digest of what was served, so that a later reader can see whether the row was altered after the Receipt was issued; and
 the session address stated on the listing, if one was served.
 The Receipt speaks only at the time it is issued. It is evidence of what the Index served on that request. It is not a warranty that the person named on the listing is who they say they are. It is not a policy of insurance. It is not a query to London Digital Insurance Limited. It is not a promise that the listing will remain current after the Receipt expires.
-Unless the offer states a shorter period, a Receipt may not be treated as current for more than two minutes after it is issued. The Company may state a shorter period in the offer.
+Unless the offer states a shorter period, a Receipt may not be treated as current for more than thirty minutes after it is issued. The Company may state a shorter period in the offer.
 5. What the Enquirer does not buy
 Payment of the receipt fee does not give the Enquirer:
 insurance, an indemnity, a sum insured, or the right to claim on a policy;

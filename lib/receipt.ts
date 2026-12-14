@@ -8,7 +8,18 @@ import type { CapabilityRecord } from "./types";
 
 export const RECEIPT_ACTION = "ldedi-query-receipt-1.0";
 export const ENVELOPE_ACTION = "ldedi-query-envelope-1.0";
-export const RECEIPT_TTL_MS = 120_000;
+// Receipt lifetime. Default 30 minutes (previously 120 seconds). Override with
+// RECEIPT_TTL_SECONDS (positive number of seconds). Invalid values fall back to the default.
+export const DEFAULT_RECEIPT_TTL_SECONDS = 30 * 60;
+
+export function receiptTtlMs(): number {
+  const raw = process.env.RECEIPT_TTL_SECONDS;
+  const n = raw == null || raw.trim() === "" ? NaN : Number(raw);
+  const seconds = Number.isFinite(n) && n > 0 ? n : DEFAULT_RECEIPT_TTL_SECONDS;
+  return Math.round(seconds * 1000);
+}
+
+export const RECEIPT_TTL_MS = receiptTtlMs();
 
 export type DeclaredQuery = {
   task: string | null;
@@ -178,7 +189,7 @@ export function issueQueryReceipts(
   }
   const indexId = process.env.INDEX_ID || "lde-discovery-index-mvp";
   const queriedAt = new Date();
-  const expires = new Date(queriedAt.getTime() + RECEIPT_TTL_MS);
+  const expires = new Date(queriedAt.getTime() + receiptTtlMs());
   const queried_at = queriedAt.toISOString();
   const receipt_expires_at = expires.toISOString();
   const query_id = newId("q");
