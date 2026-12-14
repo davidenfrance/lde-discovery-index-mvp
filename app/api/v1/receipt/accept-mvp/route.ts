@@ -86,7 +86,8 @@ export async function POST(req: NextRequest) {
       records: issued.records,
       currently_free: true,
       amount_charged: "0",
-      note: "Receipt accepted on settle-mvp. Signed receipts issued. Receipts are currently issued free of charge; a fee may be introduced in future. This is not GENIUS USD and not an LDI query.",
+      amount_charged_currency: "USD",
+      note: "Receipt accepted on settle-mvp. Signed receipts issued. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. This is not GENIUS USD and not an LDI query.",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "receipt_accept_failed";

@@ -4,7 +4,7 @@ export default function Home() {
       <h1>LDE Discovery Index MVP</h1>
       <p>Capability records and revocation. No wallet allow-list. Wallet ID public key is bound on each record.</p>
       <p>Thin list is free notice under LDEDI-TERMS-1.0. English law. Adults in a trade or profession only. Not a service for children. A look is not a Receipt.</p>
-      <p>Fat row needs an interrogator key. A signed receipt is issued under FS-RECEIPT-1.0 on POST /api/v1/receipt/accept-mvp. Receipts are currently issued free of charge; a fee may be introduced in future.</p>
+      <p>Fat row needs an interrogator key. A signed receipt is issued under FS-RECEIPT-1.0 on POST /api/v1/receipt/accept-mvp. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.</p>
       <ul>
         <li>GET /api/v1/health</li>
         <li>GET /api/v1/terms</li>

@@ -122,7 +122,7 @@ export function formHash(text?: string): string {
 
 export function feeFromEnv() {
   return {
-    fee_amount: process.env.RECEIPT_FEE_AMOUNT || process.env.GATE_FEE_AMOUNT || "0.10",
+    fee_amount: process.env.RECEIPT_FEE_AMOUNT || process.env.GATE_FEE_AMOUNT || "0",
     fee_currency: process.env.RECEIPT_FEE_CURRENCY || process.env.GATE_FEE_CURRENCY || MVP_ASSET,
     fee_account: process.env.RECEIPT_FEE_ACCOUNT || process.env.GATE_FEE_ACCOUNT || "ldedi-receipt",
     rail: process.env.RECEIPT_FEE_RAIL || process.env.GATE_FEE_RAIL || MVP_RAIL,

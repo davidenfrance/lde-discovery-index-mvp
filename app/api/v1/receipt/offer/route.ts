@@ -106,13 +106,14 @@ export async function POST(req: NextRequest) {
       not_genius_usd: fee.not_genius_usd,
       currently_free: true,
       amount_charged: "0",
-      receipt_cost_note: "Receipts are currently issued free of charge; a fee may be introduced in future. fee_amount is the stand-in figure stated in the offer under FS-RECEIPT-1.0; it is not collected at present.",
+      amount_charged_currency: "USD",
+      receipt_cost_note: "Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
       quote_expires_at,
       will_return: ["ldedi-query-receipt-1.0", "envelope", "served rows for this query"],
       index_statement: statement,
       index_signature,
       accept: "POST /api/v1/receipt/accept-mvp",
-      note: "Offer under FS-RECEIPT-1.0. Terms hash acknowledged. Accept on accept-mvp to receive the signed receipt. Receipts are currently issued free of charge; a fee may be introduced in future. No payment is collected on accept-mvp at present. This is not an LDI query.",
+      note: "Offer under FS-RECEIPT-1.0. Terms hash acknowledged. Accept on accept-mvp to receive the signed receipt. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. No payment is collected on accept-mvp at present. This is not an LDI query.",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "receipt_offer_failed";
