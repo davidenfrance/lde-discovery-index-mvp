@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
         receipts: false,
         terms,
         records: thin,
-        note: "Thin public list. Notice of LDEDI-TERMS-1.0 only. No contract. No mandate, value band or listing signature. Adults in trade only. Send X-LDEDI-Interrogator-Key for the fat row. Pay for a signed receipt at POST /api/v1/receipt/offer.",
+        note: "Thin public list. Notice of LDEDI-TERMS-1.0 only. No contract. No mandate, value band or listing signature. Adults in trade only. Send X-LDEDI-Interrogator-Key for the fat row. Request a signed receipt at POST /api/v1/receipt/offer. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
       });
     }
 
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
         receipts: false,
         terms,
         records,
-        note: "Fat row. Diligence only. Notice of LDEDI-TERMS-1.0 only. Not a Receipt. Buy a receipt: POST /api/v1/receipt/offer then POST /api/v1/receipt/accept-mvp.",
+        note: "Fat row. Diligence only. Notice of LDEDI-TERMS-1.0 only. Not a Receipt. Request a receipt: POST /api/v1/receipt/offer then POST /api/v1/receipt/accept-mvp. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
       });
     }
 
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
             offer: "POST /api/v1/receipt/offer",
             accept: "POST /api/v1/receipt/accept-mvp",
             terms,
-            note: "A live LDEDI receipt is issued only after you pay the stand-in 0.10 on accept-mvp. That is not GENIUS USD and not an LDI query. Seeing the listing is not acceptance of FS-RECEIPT-1.0.",
+            note: "A live LDEDI receipt is issued on accept-mvp after a receipt offer. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. This is not an LDI query. Seeing the listing is not acceptance of FS-RECEIPT-1.0.",
           },
           { status: 403 }
         );
@@ -111,7 +111,7 @@ export async function GET(req: NextRequest) {
       envelope: issued.envelope,
       terms,
       records: issued.records,
-      note: "Receipt paid under FS-RECEIPT-1.0. Each row carries an index-signed receipt. English law. Session hosts should refuse opens without a live receipt for their key_id.",
+      note: "Receipt issued under FS-RECEIPT-1.0. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. Each row carries an index-signed receipt. English law. Session hosts should refuse opens without a live receipt for their key_id.",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "query_failed";
