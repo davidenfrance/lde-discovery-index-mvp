@@ -8,7 +8,46 @@ import type { CapabilityRecord } from "./types";
 
 export const RECEIPT_ACTION = "ldedi-query-receipt-1.0";
 export const ENVELOPE_ACTION = "ldedi-query-envelope-1.0";
-export const RECEIPT_TTL_MS = 120_000;
+// Receipt lifetime. Default 30 minutes (previously 120 seconds). Override with
+// RECEIPT_TTL_SECONDS (positive number of seconds). Invalid values fall back to the default.
+export const DEFAULT_RECEIPT_TTL_SECONDS = 30 * 60;
+
+export function receiptTtlMs(): number {
+  const raw = process.env.RECEIPT_TTL_SECONDS;
+  const n = raw == null || raw.trim() === "" ? NaN : Number(raw);
+  const seconds = Number.isFinite(n) && n > 0 ? n : DEFAULT_RECEIPT_TTL_SECONDS;
+  return Math.round(seconds * 1000);
+}
+
+export const RECEIPT_TTL_MS = receiptTtlMs();
+
+// Offer (quote) lifetime: how long an offer can be accepted after it is issued
+// (quote_expires_at). Default 10 minutes (previously 120 seconds). Override with
+// OFFER_TTL_SECONDS (positive number of seconds). Invalid values fall back to the default.
+export const DEFAULT_OFFER_TTL_SECONDS = 10 * 60;
+
+export function offerTtlMs(): number {
+  const raw = process.env.OFFER_TTL_SECONDS;
+  const n = raw == null || raw.trim() === "" ? NaN : Number(raw);
+  const seconds = Number.isFinite(n) && n > 0 ? n : DEFAULT_OFFER_TTL_SECONDS;
+  return Math.round(seconds * 1000);
+}
+
+function humanDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  if (s % 60 === 0) {
+    const m = s / 60;
+    return m + (m === 1 ? " minute" : " minutes");
+  }
+  return s + (s === 1 ? " second" : " seconds");
+}
+
+// Plain-language window text for agents, built from the live TTL values.
+export function lifetimeNote(): string {
+  return "The offer must be accepted within " + humanDuration(offerTtlMs()) +
+    " of being issued (quote_expires_at). The receipt then stays live for " +
+    humanDuration(receiptTtlMs()) + " (receipt_expires_at); send the enquiry within that time.";
+}
 
 export type DeclaredQuery = {
   task: string | null;
@@ -178,7 +217,7 @@ export function issueQueryReceipts(
   }
   const indexId = process.env.INDEX_ID || "lde-discovery-index-mvp";
   const queriedAt = new Date();
-  const expires = new Date(queriedAt.getTime() + RECEIPT_TTL_MS);
+  const expires = new Date(queriedAt.getTime() + receiptTtlMs());
   const queried_at = queriedAt.toISOString();
   const receipt_expires_at = expires.toISOString();
   const query_id = newId("q");
