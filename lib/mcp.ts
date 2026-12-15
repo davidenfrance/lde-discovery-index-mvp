@@ -200,7 +200,7 @@ export async function handleMcp(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       name: "London Digital Escrow Discovery Index",
       protocol: MCP_PROTOCOL,
-      endpoint: originOf(req) + "/api/mcp",
+      endpoint: originOf(req) + "/mcp",
       transport: "streamable-http",
       instructions: INSTRUCTIONS,
     });
