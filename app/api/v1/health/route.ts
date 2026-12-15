@@ -17,6 +17,12 @@ export async function GET() {
       fat: "GET /api/v1/records with X-LDEDI-Interrogator-Key",
       receipt: "POST /api/v1/receipt/offer then POST /api/v1/receipt/accept-mvp",
     },
+    mcp: {
+      protocol: "2025-06-18",
+      endpoint: "POST /mcp",
+      tools: ["index_identity", "index_terms", "list_records", "receipt_offer", "accept_receipt", "verify_receipt"],
+      note: "Sign locally. Do not send a private key, seed, or PEM.",
+    },
     form_id: "FS-RECEIPT-1.0",
     terms_id: "LDEDI-TERMS-1.0",
     terms_url: "https://www.londonagenticnetwork.com/api/v1/terms",

@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
         receipts: false,
         terms,
         records: thin,
-        note: "Thin public list. Notice of LDEDI-TERMS-1.0 only. No contract. No mandate, value band or listing signature. Adults in trade only. Send X-LDEDI-Interrogator-Key for the fat row. Request a signed receipt at POST /api/v1/receipt/offer. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
+        note: "Thin public list. Notice of LDEDI-TERMS-1.0 only. No contract. No mandate, value band or listing signature. Adults in trade only. Send X-LDEDI-Interrogator-Key for the fat row. Request a signed receipt at POST /api/v1/receipt/offer. The same steps are available over MCP at POST /mcp: index_terms, then receipt_offer, sign locally, then accept_receipt. Do not send a private key, seed, or PEM. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
       });
     }
 
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
         receipts: false,
         terms,
         records,
-        note: "Fat row. Diligence only. Notice of LDEDI-TERMS-1.0 only. Not a Receipt. Request a receipt: POST /api/v1/receipt/offer then POST /api/v1/receipt/accept-mvp. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
+        note: "Fat row. Diligence only. Notice of LDEDI-TERMS-1.0 only. Not a Receipt. Request a receipt: POST /api/v1/receipt/offer then POST /api/v1/receipt/accept-mvp. The same steps are available over MCP at POST /mcp: index_terms, then receipt_offer, sign locally, then accept_receipt. Do not send a private key, seed, or PEM. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.",
       });
     }
 
@@ -84,8 +84,9 @@ export async function GET(req: NextRequest) {
             form_id: FORM_ID,
             offer: "POST /api/v1/receipt/offer",
             accept: "POST /api/v1/receipt/accept-mvp",
+            mcp: "POST /mcp",
             terms,
-            note: "A live LDEDI receipt is issued on accept-mvp after a receipt offer. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. This is not an LDI query. Seeing the listing is not acceptance of FS-RECEIPT-1.0.",
+            note: "A live LDEDI receipt is issued on accept-mvp after a receipt offer. Over MCP, POST /mcp and call index_terms, then receipt_offer, sign locally, then accept_receipt. Do not send a private key, seed, or PEM. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. This is not an LDI query. Seeing the listing is not acceptance of FS-RECEIPT-1.0.",
           },
           { status: 403 }
         );
