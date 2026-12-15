@@ -1,0 +1,280 @@
+import { NextRequest, NextResponse } from "next/server";
+import { GET as identityGet } from "@/app/api/v1/index-identity/route";
+import { GET as termsGet } from "@/app/api/v1/terms/route";
+import { GET as recordsGet } from "@/app/api/v1/records/route";
+import { POST as offerPost } from "@/app/api/v1/receipt/offer/route";
+import { POST as acceptPost } from "@/app/api/v1/receipt/accept-mvp/route";
+import { POST as verifyPost } from "@/app/api/v1/receipts/verify/route";
+
+export const MCP_PROTOCOL = "2025-06-18";
+
+const INSTRUCTIONS =
+  "London Digital Escrow Discovery Index. Read and receipt tools only. " +
+  "The caller signs the receipt acceptance locally with its identity-device private key. " +
+  "Never send a private key, seed, or PEM. " +
+  "index_identity returns the signed index statement. " +
+  "index_terms returns terms_id and terms_hash. " +
+  "list_records returns the thin list, or the fat list when interrogator_key_id is supplied. " +
+  "receipt_offer then accept_receipt issues the signed QueryReceipt. " +
+  "verify_receipt checks a receipt. This server does not publish, revoke, or open an enquiry.";
+
+const FORBIDDEN = ["private_key", "private_key_pem", "seed", "seed_phrase", "secret", "pem"];
+
+type ToolDef = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  readOnly: boolean;
+};
+
+const TOOLS: ToolDef[] = [
+  {
+    name: "index_identity",
+    description: "Returns the signed Discovery Index identity statement and index public key hint. Read-only.",
+    readOnly: true,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "index_terms",
+    description: "Returns the current LDEDI terms id and terms_hash required before a receipt offer. Read-only.",
+    readOnly: true,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "list_records",
+    description:
+      "Lists capability records. Without interrogator_key_id this is the thin public list. With a 64-character hex identity-device public key it is the fat list. Pass accept_id only after accept_receipt if a receipt-graded list is required. Read-only. Does not publish.",
+    readOnly: true,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        interrogator_key_id: { type: "string", description: "64 lowercase hex Ed25519 public key. Optional." },
+        task: { type: "string" },
+        jurisdiction: { type: "string" },
+        firm: { type: "string" },
+        currency: { type: "string" },
+        max_usd: { type: "number" },
+        accept_id: { type: "string", description: "Accepted offer id, only when a receipt-graded list is required." },
+      },
+    },
+  },
+  {
+    name: "receipt_offer",
+    description:
+      "Asks the Index for a receipt offer under FS-RECEIPT-1.0. Requires the identity-device public key and the current terms_hash from index_terms. Does not accept the offer.",
+    readOnly: false,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["interrogator_key_id", "terms_hash"],
+      properties: {
+        interrogator_key_id: { type: "string" },
+        terms_hash: { type: "string" },
+        task: { type: "string" },
+        jurisdiction: { type: "string" },
+        firm: { type: "string" },
+        verification: { type: "string" },
+        language: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "accept_receipt",
+    description:
+      "Forwards a locally signed acceptance of a receipt offer. signature is the hex Ed25519 signature over the accept statement. The private key must not be sent.",
+    readOnly: false,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["offer_id", "interrogator_key_id", "signature"],
+      properties: {
+        offer_id: { type: "string" },
+        interrogator_key_id: { type: "string" },
+        signature: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "verify_receipt",
+    description: "Checks an index-signed QueryReceipt. Returns ok and live. Read-only.",
+    readOnly: true,
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["receipt"],
+      properties: {
+        receipt: { type: "object", description: "The QueryReceipt object exactly as issued." },
+      },
+    },
+  },
+];
+
+function originOf(req: NextRequest): string {
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "www.londonagenticnetwork.com";
+  const proto = req.headers.get("x-forwarded-proto") || "https";
+  return `${proto}://${host}`;
+}
+
+function secretsPresent(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  return Object.keys(value as Record<string, unknown>).some((k) => FORBIDDEN.includes(k));
+}
+
+async function readResult(res: Response): Promise<{ status: number; body: unknown }> {
+  const text = await res.text();
+  if (!text) return { status: res.status, body: null };
+  try {
+    return { status: res.status, body: JSON.parse(text) };
+  } catch {
+    return { status: res.status, body: { text } };
+  }
+}
+
+function jsonRequest(url: string, method: string, body?: unknown, headers?: Record<string, string>): NextRequest {
+  const init: { method: string; headers: Record<string, string>; body?: string } = {
+    method,
+    headers: { "content-type": "application/json", ...(headers || {}) },
+  };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  return new NextRequest(url, init);
+}
+
+export async function callTool(name: string, args: Record<string, unknown>, origin: string) {
+  if (secretsPresent(args)) {
+    return { isError: true, status: 400, body: { error: "private_key_refused", message: "Do not send a private key, seed, or PEM." } };
+  }
+  if (name === "index_identity") {
+    return { isError: false, ...(await readResult(await identityGet())) };
+  }
+  if (name === "index_terms") {
+    return { isError: false, ...(await readResult(await termsGet(jsonRequest(origin + "/api/v1/terms", "GET")))) };
+  }
+  if (name === "list_records") {
+    const params = new URLSearchParams();
+    for (const key of ["task", "jurisdiction", "firm", "currency"] as const) {
+      if (typeof args[key] === "string" && args[key]) params.set(key, String(args[key]));
+    }
+    if (typeof args.max_usd === "number") params.set("max_usd", String(args.max_usd));
+    const headers: Record<string, string> = {};
+    if (args.interrogator_key_id) headers["x-ldedi-interrogator-key"] = String(args.interrogator_key_id);
+    if (args.accept_id && args.interrogator_key_id) {
+      params.set("receipt", "1");
+      params.set("accept_id", String(args.accept_id));
+    }
+    const url = origin + "/api/v1/records" + (params.toString() ? "?" + params.toString() : "");
+    return { isError: false, ...(await readResult(await recordsGet(jsonRequest(url, "GET", undefined, headers)))) };
+  }
+  if (name === "receipt_offer") {
+    const body = {
+      interrogator_key_id: args.interrogator_key_id,
+      terms_hash: args.terms_hash,
+      task: args.task,
+      jurisdiction: args.jurisdiction,
+      firm: args.firm,
+      verification: args.verification,
+      language: args.language,
+    };
+    return { isError: false, ...(await readResult(await offerPost(jsonRequest(origin + "/api/v1/receipt/offer", "POST", body)))) };
+  }
+  if (name === "accept_receipt") {
+    const body = {
+      offer_id: args.offer_id,
+      interrogator_key_id: args.interrogator_key_id,
+      signature: args.signature,
+    };
+    return { isError: false, ...(await readResult(await acceptPost(jsonRequest(origin + "/api/v1/receipt/accept-mvp", "POST", body)))) };
+  }
+  if (name === "verify_receipt") {
+    return { isError: false, ...(await readResult(await verifyPost(jsonRequest(origin + "/api/v1/receipts/verify", "POST", args.receipt)))) };
+  }
+  return { isError: true, status: 400, body: { error: "unknown_tool", message: `Unknown tool ${name}.` } };
+}
+
+function rpcError(id: unknown, code: number, message: string) {
+  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+}
+
+export async function handleMcp(req: NextRequest): Promise<NextResponse> {
+  if (req.method === "GET") {
+    return NextResponse.json({
+      name: "London Digital Escrow Discovery Index",
+      protocol: MCP_PROTOCOL,
+      endpoint: originOf(req) + "/api/mcp",
+      transport: "streamable-http",
+      instructions: INSTRUCTIONS,
+    });
+  }
+  if (req.method !== "POST") {
+    return NextResponse.json({ error: "method_not_allowed" }, { status: 405 });
+  }
+  let msg: { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> };
+  try {
+    msg = await req.json();
+  } catch {
+    return NextResponse.json(rpcError(null, -32700, "Parse error"), { status: 400 });
+  }
+  if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    return NextResponse.json(rpcError(msg && msg.id, -32600, "Invalid Request"), { status: 400 });
+  }
+  const isNotification = msg.id === undefined;
+  const origin = originOf(req);
+
+  if (msg.method === "initialize") {
+    const result = {
+      protocolVersion: MCP_PROTOCOL,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: "lde-discovery-index", version: "1.0.0" },
+      instructions: INSTRUCTIONS,
+    };
+    return NextResponse.json({ jsonrpc: "2.0", id: msg.id ?? null, result });
+  }
+  if (msg.method === "notifications/initialized" || msg.method === "initialized") {
+    return new NextResponse(null, { status: 202 });
+  }
+  if (msg.method === "ping") {
+    return NextResponse.json({ jsonrpc: "2.0", id: msg.id ?? null, result: {} });
+  }
+  if (msg.method === "tools/list") {
+    return NextResponse.json({
+      jsonrpc: "2.0",
+      id: msg.id ?? null,
+      result: {
+        tools: TOOLS.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema,
+          annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false },
+        })),
+      },
+    });
+  }
+  if (msg.method === "tools/call") {
+    const params = msg.params || {};
+    const name = typeof params.name === "string" ? params.name : "";
+    const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
+    const known = TOOLS.some((t) => t.name === name);
+    if (!known) return NextResponse.json(rpcError(msg.id, -32602, `Unknown tool ${name}`));
+    try {
+      const out = await callTool(name, args, origin);
+      const isError = out.isError || out.status >= 400;
+      return NextResponse.json({
+        jsonrpc: "2.0",
+        id: msg.id ?? null,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(out.body) }],
+          isError,
+        },
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "tool_failed";
+      return NextResponse.json({
+        jsonrpc: "2.0",
+        id: msg.id ?? null,
+        result: { content: [{ type: "text", text: JSON.stringify({ error: message }) }], isError: true },
+      });
+    }
+  }
+  if (isNotification) return new NextResponse(null, { status: 202 });
+  return NextResponse.json(rpcError(msg.id, -32601, `Method not found: ${msg.method}`));
+}
