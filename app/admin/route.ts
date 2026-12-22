@@ -16,6 +16,23 @@ function countRows(obj: Record<string, number> | undefined): string {
   return rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("");
 }
 
+function listIds(row: Record<string, unknown>, singular: string, plural: string): string {
+  const many = row[plural];
+  if (Array.isArray(many) && many.length) {
+    const ids = many.map((v) => (v == null || v === "" ? "" : String(v))).filter(Boolean);
+    if (ids.length) return ids.join(", ");
+  }
+  const one = row[singular];
+  return one == null || one === "" ? "" : String(one);
+}
+
+function offerReceiptCell(row: Record<string, unknown>): string {
+  const offer = row.offer_id == null || row.offer_id === "" ? "" : String(row.offer_id);
+  const receipts = listIds(row, "receipt_id", "receipt_ids");
+  if (offer && receipts) return offer + " / " + receipts;
+  return offer || receipts || "—";
+}
+
 export async function GET(req: NextRequest) {
   const denied = checkAdminAuth(req);
   if (denied) {
@@ -43,8 +60,8 @@ export async function GET(req: NextRequest) {
         <td>${esc(row.status)}</td>
         <td>${esc(row.outcome)}</td>
         <td>${esc(row.error_code || "—")}</td>
-        <td>${esc(row.target_id || "—")}</td>
-        <td>${esc(row.offer_id || row.receipt_id || "—")}</td>
+        <td>${esc(listIds(row, "target_id", "target_ids") || "—")}</td>
+        <td>${esc(offerReceiptCell(row))}</td>
         <td>${esc(row.user_agent || "—")}</td>
         <td>${esc(row.ip || "—")}</td>
       </tr>`;

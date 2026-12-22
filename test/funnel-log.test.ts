@@ -246,8 +246,87 @@ test("observeJsonRoute records offer_created and accept receipt_accepted from sa
   assert.equal(acceptEv?.outcome, "receipt_accepted");
   assert.equal(acceptEv?.offer_id, "rec-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
   assert.equal(acceptEv?.receipt_id, "qr-20261222-aabbccdd");
+  assert.deepEqual(acceptEv?.receipt_ids, ["qr-20261222-aabbccdd"]);
   assert.equal(acceptEv?.query_id, "q-20261222-11223344");
   assert.ok(!JSON.stringify(acceptEv).includes(SECRET_SIG));
+});
+
+test("accept with multiple issued receipts records every receipt_id and target_id once", async () => {
+  const logs: string[] = [];
+  const orig = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(" "));
+  };
+  try {
+    await funnel.observeJsonRoute(
+      req("/api/v1/receipt/accept-mvp", {
+        method: "POST",
+        body: {
+          offer_id: "rec-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          interrogator_key_id: "aa".repeat(32),
+          signature: SECRET_SIG,
+        },
+      }),
+      "accept",
+      async () =>
+        Response.json({
+          accepted: true,
+          receipts: true,
+          offer_id: "rec-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          query_id: "q-20261222-11223344",
+          envelope: {
+            query_id: "q-20261222-11223344",
+            receipt_ids: ["qr-20261222-14e77902", "qr-20261222-ea8317d0"],
+            signature: SECRET_SIG,
+          },
+          records: [
+            {
+              record_id: "rec-flavia-alexandra-kenyon-2026",
+              display_name: "Flavia Alexandra Kenyon",
+              receipt: { receipt_id: "qr-20261222-14e77902", record_id: "rec-flavia-alexandra-kenyon-2026", signature: SECRET_SIG },
+            },
+            {
+              record_id: "rec-james-ramsden-kc-2026",
+              display_name: "James Ramsden KC",
+              receipt: { receipt_id: "qr-20261222-ea8317d0", record_id: "rec-james-ramsden-kc-2026", signature: SECRET_SIG },
+            },
+          ],
+        }),
+      "/api/v1/receipt/accept-mvp"
+    );
+    await funnel.flush();
+  } finally {
+    console.log = orig;
+  }
+
+  const acceptEvents = funnel._memoryEvents().filter((e) => e.stage === "accept");
+  assert.equal(acceptEvents.length, 1, "one accept attempt, not one event per receipt");
+  const acceptEv = acceptEvents[0];
+  assert.equal(acceptEv?.outcome, "receipt_accepted");
+  assert.equal(acceptEv?.receipt_id, "qr-20261222-14e77902");
+  assert.deepEqual(acceptEv?.receipt_ids, ["qr-20261222-14e77902", "qr-20261222-ea8317d0"]);
+  assert.deepEqual(acceptEv?.target_ids, ["rec-flavia-alexandra-kenyon-2026", "rec-james-ramsden-kc-2026"]);
+  assert.equal(acceptEv?.query_id, "q-20261222-11223344");
+  const blob = JSON.stringify(acceptEv);
+  assert.ok(blob.includes("qr-20261222-ea8317d0"));
+  assert.ok(!blob.includes(SECRET_SIG));
+  assert.ok(logs.some((l) => l.includes('"type":"funnel"') && l.includes("qr-20261222-ea8317d0") && l.includes("qr-20261222-14e77902")));
+
+  const summary = await funnel.summarise({ days: 1 });
+  assert.equal(summary.byStage.accept, 1);
+  assert.equal(summary.byOutcome["accept:receipt_accepted"], 1);
+
+  const page = await adminPageGet(
+    req("/admin", {
+      headers: { authorization: "Basic " + Buffer.from("Admin:" + process.env.ADMIN_PASSWORD).toString("base64") },
+    })
+  );
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(html.includes("qr-20261222-14e77902"));
+  assert.ok(html.includes("qr-20261222-ea8317d0"));
+  assert.ok(html.includes("rec-flavia-alexandra-kenyon-2026"));
+  assert.ok(html.includes("rec-james-ramsden-kc-2026"));
 });
 
 test("POST /receipts/verify captures receipt_invalid and never stores the receipt body", async () => {
@@ -266,6 +345,8 @@ test("POST /receipts/verify captures receipt_invalid and never stores the receip
   assert.ok(ev);
   assert.equal(ev?.outcome, "receipt_invalid");
   assert.equal(ev?.receipt_id, "qr-20261222-aabbccdd");
+  assert.deepEqual(ev?.receipt_ids, ["qr-20261222-aabbccdd"]);
+  assert.deepEqual(ev?.target_ids, ["rec-james-ramsden-kc-2026"]);
   assert.equal(ev?.query_id, "q-20261222-11223344");
   assert.equal(ev?.target_id, "rec-james-ramsden-kc-2026");
   assert.equal(r.body.live, false);

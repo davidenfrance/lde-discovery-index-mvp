@@ -19,6 +19,7 @@ export const MEMORY_CAP = 1000;
 export const EXPIRY_DAYS = 400;
 export const STORE_TIMEOUT_MS = 3000;
 export const UA_MAX = 180;
+export const RECEIPT_ID_CAP = 50;
 
 export const STAGES = [
   "discovery",
@@ -43,6 +44,8 @@ export type FunnelEvent = {
   target_id: string | null;
   offer_id: string | null;
   receipt_id: string | null;
+  receipt_ids?: string[];
+  target_ids?: Array<string | null>;
   query_id: string | null;
   error_code: string | null;
   outcome: string;
@@ -205,27 +208,94 @@ export function errorCodeOf(body: unknown): string | null {
   return null;
 }
 
-function firstReceiptId(body: Record<string, unknown> | null): string | null {
-  if (!body) return null;
-  const direct = safeId(body.receipt_id, "receipt") || safeId(body.receipt_id, "any");
+type ReceiptPair = { receipt_id: string; target_id: string | null };
+
+function receiptIdOf(value: unknown): string | null {
+  const direct = safeId(value, "receipt") || safeId(value, "any");
   if (direct && RECEIPT_ID.test(direct)) return direct;
+  return safeId(value, "receipt");
+}
+
+function targetOfRecord(rec: Record<string, unknown> | null, receipt: Record<string, unknown> | null): string | null {
+  return (
+    safeTarget(receipt && receipt.record_id) ||
+    safeTarget(rec && rec.record_id) ||
+    safeTarget(rec && rec.display_name) ||
+    null
+  );
+}
+
+function pushPair(pairs: ReceiptPair[], receipt_id: string | null, target_id: string | null) {
+  if (!receipt_id) return;
+  const existing = pairs.find((p) => p.receipt_id === receipt_id);
+  if (existing) {
+    if (!existing.target_id && target_id) existing.target_id = target_id;
+    return;
+  }
+  if (pairs.length >= RECEIPT_ID_CAP) return;
+  pairs.push({ receipt_id, target_id });
+}
+
+function collectReceiptPairs(body: Record<string, unknown> | null): ReceiptPair[] {
+  const pairs: ReceiptPair[] = [];
+  if (!body) return pairs;
   const records = body.records;
   if (Array.isArray(records)) {
     for (const row of records) {
       const rec = asObject(row);
       const receipt = rec ? asObject(rec.receipt) : null;
-      const id = receipt ? safeId(receipt.receipt_id, "receipt") : rec ? safeId(rec.receipt_id, "receipt") : null;
-      if (id) return id;
+      const id = receipt ? receiptIdOf(receipt.receipt_id) : rec ? receiptIdOf(rec.receipt_id) : null;
+      pushPair(pairs, id, targetOfRecord(rec, receipt));
     }
   }
   const envelope = asObject(body.envelope);
   if (envelope && Array.isArray(envelope.receipt_ids)) {
     for (const id of envelope.receipt_ids) {
-      const safe = safeId(id, "receipt");
-      if (safe) return safe;
+      pushPair(pairs, receiptIdOf(id), null);
     }
   }
-  return safeId(body.receipt_id, "receipt");
+  if (Array.isArray(body.receipt_ids)) {
+    for (const id of body.receipt_ids) {
+      pushPair(pairs, receiptIdOf(id), null);
+    }
+  }
+  pushPair(pairs, receiptIdOf(body.receipt_id), safeTarget(body.record_id));
+  const nestedReceipt = asObject(body.receipt);
+  if (nestedReceipt) {
+    pushPair(pairs, receiptIdOf(nestedReceipt.receipt_id), safeTarget(nestedReceipt.record_id) || safeTarget(body.record_id));
+  }
+  return pairs;
+}
+
+function firstReceiptId(body: Record<string, unknown> | null): string | null {
+  const pairs = collectReceiptPairs(body);
+  return pairs[0] ? pairs[0].receipt_id : null;
+}
+
+function mergeReceiptPairs(primary: ReceiptPair[], extra: ReceiptPair[]): ReceiptPair[] {
+  const pairs = primary.slice();
+  for (const pair of extra) pushPair(pairs, pair.receipt_id, pair.target_id);
+  return pairs;
+}
+
+function safeReceiptIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    const id = receiptIdOf(item);
+    if (id && !out.includes(id)) out.push(id);
+    if (out.length >= RECEIPT_ID_CAP) break;
+  }
+  return out;
+}
+
+function safeTargetIds(value: unknown, n: number): Array<string | null> {
+  if (!Array.isArray(value)) return [];
+  const out: Array<string | null> = [];
+  for (let i = 0; i < Math.min(value.length, n, RECEIPT_ID_CAP); i++) {
+    out.push(safeTarget(value[i]));
+  }
+  return out;
 }
 
 function targetFrom(reqBody: Record<string, unknown> | null, resBody: Record<string, unknown> | null): string | null {
@@ -298,6 +368,20 @@ export function sanitizeEvent(input: Partial<FunnelEvent> & Record<string, unkno
     outcome: clip(input.outcome, 40) || "other",
   };
   if (event.offer_id && looksSecret(event.offer_id)) event.offer_id = null;
+  const receipt_ids = safeReceiptIds(input.receipt_ids);
+  const target_ids = safeTargetIds(input.target_ids, Math.max(receipt_ids.length, Array.isArray(input.target_ids) ? input.target_ids.length : 0) || RECEIPT_ID_CAP);
+  if (event.receipt_id && !receipt_ids.includes(event.receipt_id)) {
+    receipt_ids.unshift(event.receipt_id);
+    target_ids.unshift(event.target_id);
+  }
+  if (!event.receipt_id && receipt_ids[0]) event.receipt_id = receipt_ids[0];
+  if (receipt_ids.length) event.receipt_ids = receipt_ids;
+  const alignedTargets = target_ids.slice(0, receipt_ids.length || target_ids.length);
+  if (alignedTargets.some((t) => t)) event.target_ids = alignedTargets;
+  if (!event.target_id) {
+    const firstTarget = target_ids.find((t) => t);
+    if (firstTarget) event.target_id = firstTarget;
+  }
   if (typeof input.rpc_method === "string" && input.rpc_method) event.rpc_method = clip(input.rpc_method, 80);
   if (typeof input.tool === "string" && input.tool) event.tool = clip(input.tool, 40);
   return event;
@@ -570,7 +654,16 @@ export function fieldsFrom(
     safeId(nested && nested.offer_id, "offer") ||
     safeId(request && request.accept_id, "offer") ||
     safeId(nested && nested.accept_id, "offer");
-  const receipt_id = firstReceiptId(nested) || firstReceiptId(request) || safeId(request && asObject(request.receipt)?.receipt_id, "receipt");
+  const pairs = mergeReceiptPairs(collectReceiptPairs(nested), collectReceiptPairs(request));
+  const receiptFromBody = request ? asObject(request.receipt) : null;
+  if (receiptFromBody) {
+    pushPair(pairs, receiptIdOf(receiptFromBody.receipt_id), safeTarget(receiptFromBody.record_id) || safeTarget(request && request.record_id));
+  }
+  const receipt_id =
+    (pairs[0] && pairs[0].receipt_id) ||
+    firstReceiptId(nested) ||
+    firstReceiptId(request) ||
+    safeId(request && asObject(request.receipt)?.receipt_id, "receipt");
   const query_id =
     safeId(nested && nested.query_id, "query") ||
     safeId(request && request.query_id, "query") ||
@@ -579,6 +672,8 @@ export function fieldsFrom(
   const rpc_method = request && typeof request.method === "string" ? request.method : undefined;
   const params = request ? asObject(request.params) : null;
   const tool = params && typeof params.name === "string" ? params.name : undefined;
+  const receipt_ids = pairs.map((p) => p.receipt_id);
+  const target_ids = pairs.map((p) => p.target_id);
   return sanitizeEvent({
     stage,
     endpoint: endpoint || endpointOf(req, ""),
@@ -587,9 +682,11 @@ export function fieldsFrom(
     channel: channelOf(req),
     user_agent: userAgent(req),
     ip: clientIp(req),
-    target_id: targetFrom(request, nested),
+    target_id: targetFrom(request, nested) || (target_ids.find((t) => t) ?? null),
     offer_id,
     receipt_id,
+    receipt_ids,
+    target_ids,
     query_id,
     error_code: err,
     outcome: outcomeFor(stage, status, nested || response),
