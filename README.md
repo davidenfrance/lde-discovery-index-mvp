@@ -16,6 +16,11 @@ Vercel project host remains lde-discovery-index-mvp.vercel.app.
 - GET https://www.londonagenticnetwork.com/api/v1/records?task=criminal
 - POST https://www.londonagenticnetwork.com/api/v1/records
 - POST https://www.londonagenticnetwork.com/api/v1/records/{id}/revoke
+- GET https://www.londonagenticnetwork.com/robots.txt
+- GET https://www.londonagenticnetwork.com/sitemap.xml
+- GET https://www.londonagenticnetwork.com/llms.txt
+- GET https://www.londonagenticnetwork.com/.well-known/agent-card.json
+  (aliases: `/.well-known/agent.json`, `/agent.json`, `/.well-known/a2a/agent-card.json`)
 
 Apex https://londonagenticnetwork.com redirects to www.
 
@@ -29,3 +34,7 @@ Inspect (HTTP Basic; password is `ADMIN_PASSWORD`):
 - Admin JSON: `GET /api/v1/admin/funnel?days=14&limit=100`
 
 Set `ADMIN_PASSWORD` in the environment. No extra paid services are required. Optional SQL is in `sql/funnel.sql`.
+
+## Listing metadata
+
+Thin-list `firm`, `office_city`, and `verification` are read from `capability_records.evidence`. James Ramsden KC (`rec-james-ramsden-kc-2026`) is backfilled to `Office of James Ramsden KC`, `London`, and `lde` when those keys are blank. `ensureSchema()` runs that idempotent UPDATE on the first records request after deploy, so the live Neon row updates automatically. Optional SQL is in `sql/listing-metadata.sql`. Listing signatures, receipt rules, and terms hashes are unchanged: those evidence keys are not part of the wallet publish payload.
