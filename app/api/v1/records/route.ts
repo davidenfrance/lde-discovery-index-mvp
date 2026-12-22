@@ -11,6 +11,7 @@ import { FORM_ID } from "@/lib/gate-form";
 import { ensureGateSchema, getGateOffer } from "@/lib/gate-offers";
 import { termsNotice } from "@/lib/terms";
 import type { CapabilityRecord } from "@/lib/types";
+import { observeDiscovery, observeJsonRoute } from "@/lib/funnel-log";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,10 @@ function wantsReceipt(req: NextRequest, searchParams: URLSearchParams): boolean 
 }
 
 export async function GET(req: NextRequest) {
+  return observeDiscovery(req, "/api/v1/records", () => recordsGet(req));
+}
+
+async function recordsGet(req: NextRequest) {
   try {
     await ensureSchema();
     const { searchParams } = new URL(req.url);
@@ -121,6 +126,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  return observeJsonRoute(req, "records", () => recordsPost(req), "/api/v1/records");
+}
+
+async function recordsPost(req: NextRequest) {
   try {
     await ensureSchema();
     const body = (await req.json()) as CapabilityRecord;

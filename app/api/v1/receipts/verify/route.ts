@@ -6,6 +6,7 @@ import {
   canonicalQueryReceipt,
   type QueryReceipt,
 } from "@/lib/receipt";
+import { methodNotAllowed, observeJsonRoute } from "@/lib/funnel-log";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,15 @@ function verifyEd25519(message: string, publicKeyHex: string, signatureHex: stri
   }
 }
 
+export async function GET(req: NextRequest) {
+  return methodNotAllowed(req, "verify", "/api/v1/receipts/verify");
+}
+
 export async function POST(req: NextRequest) {
+  return observeJsonRoute(req, "verify", () => verifyPost(req), "/api/v1/receipts/verify");
+}
+
+async function verifyPost(req: NextRequest) {
   try {
     const receipt = (await req.json()) as QueryReceipt;
     if (!receipt || receipt.action !== RECEIPT_ACTION) {

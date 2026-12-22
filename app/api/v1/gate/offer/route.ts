@@ -1,1 +1,1 @@
-export { POST } from "../../receipt/offer/route";
+export { GET, POST } from "../../receipt/offer/route";

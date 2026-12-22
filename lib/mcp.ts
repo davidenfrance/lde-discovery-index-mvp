@@ -140,15 +140,27 @@ function jsonRequest(url: string, method: string, body?: unknown, headers?: Reco
   return new NextRequest(url, init);
 }
 
-export async function callTool(name: string, args: Record<string, unknown>, origin: string) {
+function clientHeaders(req: NextRequest): Record<string, string> {
+  const out: Record<string, string> = { "x-ldedi-funnel-channel": "mcp" };
+  const ua = req.headers.get("user-agent");
+  if (ua) out["user-agent"] = ua;
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) out["x-forwarded-for"] = fwd;
+  const real = req.headers.get("x-real-ip");
+  if (real) out["x-real-ip"] = real;
+  return out;
+}
+
+export async function callTool(name: string, args: Record<string, unknown>, origin: string, inbound?: Record<string, string>) {
+  const hop = inbound || { "x-ldedi-funnel-channel": "mcp" };
   if (secretsPresent(args)) {
     return { isError: true, status: 400, body: { error: "private_key_refused", message: "Do not send a private key, seed, or PEM." } };
   }
   if (name === "index_identity") {
-    return { isError: false, ...(await readResult(await identityGet())) };
+    return { isError: false, ...(await readResult(await identityGet(jsonRequest(origin + "/api/v1/index-identity", "GET", undefined, hop)))) };
   }
   if (name === "index_terms") {
-    return { isError: false, ...(await readResult(await termsGet(jsonRequest(origin + "/api/v1/terms", "GET")))) };
+    return { isError: false, ...(await readResult(await termsGet(jsonRequest(origin + "/api/v1/terms", "GET", undefined, hop)))) };
   }
   if (name === "list_records") {
     const params = new URLSearchParams();
@@ -156,7 +168,7 @@ export async function callTool(name: string, args: Record<string, unknown>, orig
       if (typeof args[key] === "string" && args[key]) params.set(key, String(args[key]));
     }
     if (typeof args.max_usd === "number") params.set("max_usd", String(args.max_usd));
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...hop };
     if (args.interrogator_key_id) headers["x-ldedi-interrogator-key"] = String(args.interrogator_key_id);
     if (args.accept_id && args.interrogator_key_id) {
       params.set("receipt", "1");
@@ -175,7 +187,7 @@ export async function callTool(name: string, args: Record<string, unknown>, orig
       verification: args.verification,
       language: args.language,
     };
-    return { isError: false, ...(await readResult(await offerPost(jsonRequest(origin + "/api/v1/receipt/offer", "POST", body)))) };
+    return { isError: false, ...(await readResult(await offerPost(jsonRequest(origin + "/api/v1/receipt/offer", "POST", body, hop)))) };
   }
   if (name === "accept_receipt") {
     const body = {
@@ -183,10 +195,10 @@ export async function callTool(name: string, args: Record<string, unknown>, orig
       interrogator_key_id: args.interrogator_key_id,
       signature: args.signature,
     };
-    return { isError: false, ...(await readResult(await acceptPost(jsonRequest(origin + "/api/v1/receipt/accept-mvp", "POST", body)))) };
+    return { isError: false, ...(await readResult(await acceptPost(jsonRequest(origin + "/api/v1/receipt/accept-mvp", "POST", body, hop)))) };
   }
   if (name === "verify_receipt") {
-    return { isError: false, ...(await readResult(await verifyPost(jsonRequest(origin + "/api/v1/receipts/verify", "POST", args.receipt)))) };
+    return { isError: false, ...(await readResult(await verifyPost(jsonRequest(origin + "/api/v1/receipts/verify", "POST", args.receipt, hop)))) };
   }
   return { isError: true, status: 400, body: { error: "unknown_tool", message: `Unknown tool ${name}.` } };
 }
@@ -256,7 +268,7 @@ export async function handleMcp(req: NextRequest): Promise<NextResponse> {
     const known = TOOLS.some((t) => t.name === name);
     if (!known) return NextResponse.json(rpcError(msg.id, -32602, `Unknown tool ${name}`));
     try {
-      const out = await callTool(name, args, origin);
+      const out = await callTool(name, args, origin, clientHeaders(req));
       const isError = out.isError || out.status >= 400;
       return NextResponse.json({
         jsonrpc: "2.0",
