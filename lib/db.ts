@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { applyMissingListingMetadata, JAMES_RAMSDEN_RECORD_ID, KNOWN_LISTING_METADATA } from "./listing-metadata";
 import type { CapabilityRecord, QueryFilters } from "./types";
 
 function sql() {
@@ -31,10 +32,46 @@ export async function ensureSchema(): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `;
+  await backfillMissingListingMetadata();
+}
+
+/** Idempotent: fill blank firm / office_city / verification on James Ramsden KC's live row. */
+export async function backfillMissingListingMetadata(): Promise<void> {
+  const db = sql();
+  const fill = KNOWN_LISTING_METADATA[JAMES_RAMSDEN_RECORD_ID];
+  if (!fill) return;
+  await db`
+    UPDATE capability_records
+    SET
+      evidence = COALESCE(evidence, '{}'::jsonb) || jsonb_build_object(
+        'firm',
+        CASE
+          WHEN COALESCE(evidence->>'firm', '') = '' THEN ${fill.firm}
+          ELSE evidence->>'firm'
+        END,
+        'office_city',
+        CASE
+          WHEN COALESCE(evidence->>'office_city', '') = '' THEN ${fill.office_city}
+          ELSE evidence->>'office_city'
+        END,
+        'verification',
+        CASE
+          WHEN COALESCE(evidence->>'verification', '') = '' THEN ${fill.verification}
+          ELSE evidence->>'verification'
+        END
+      ),
+      updated_at = now()
+    WHERE record_id = ${JAMES_RAMSDEN_RECORD_ID}
+      AND (
+        COALESCE(evidence->>'firm', '') = ''
+        OR COALESCE(evidence->>'office_city', '') = ''
+        OR COALESCE(evidence->>'verification', '') = ''
+      )
+  `;
 }
 
 function rowToRecord(row: Record<string, unknown>): CapabilityRecord {
-  return {
+  return applyMissingListingMetadata({
     record_id: String(row.record_id),
     agent_id: String(row.agent_id),
     principal_id: String(row.principal_id),
@@ -51,7 +88,7 @@ function rowToRecord(row: Record<string, unknown>): CapabilityRecord {
     status: row.status as CapabilityRecord["status"],
     key_id: String(row.key_id),
     signature: String(row.signature),
-  };
+  });
 }
 
 export async function listLiveRecords(filters: QueryFilters): Promise<CapabilityRecord[]> {
