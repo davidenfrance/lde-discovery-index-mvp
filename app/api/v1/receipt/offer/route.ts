@@ -12,10 +12,19 @@ import {
 import { ensureGateSchema, insertGateOffer } from "@/lib/gate-offers";
 import { declaredQuery, offerTtlMs, receiptTtlMs, lifetimeNote } from "@/lib/receipt";
 import { termsNotice, termsHash, TERMS_ID } from "@/lib/terms";
+import { methodNotAllowed, observeJsonRoute } from "@/lib/funnel-log";
 
 export const dynamic = "force-dynamic";
 
+export async function GET(req: NextRequest) {
+  return methodNotAllowed(req, "offer", new URL(req.url).pathname);
+}
+
 export async function POST(req: NextRequest) {
+  return observeJsonRoute(req, "offer", () => offerPost(req), new URL(req.url).pathname);
+}
+
+async function offerPost(req: NextRequest) {
   try {
     await ensureGateSchema();
     const body = (await req.json()) as {

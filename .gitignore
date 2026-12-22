@@ -6,3 +6,5 @@ node_modules
 keystore/
 *.pem
 lawyer_keystore_manifest.json
+*.tsbuildinfo
+

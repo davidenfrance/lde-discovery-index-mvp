@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, revokeRecord, getRecordKeyId } from "@/lib/db";
 import { normalizeHex, verifyRevokeSignature } from "@/lib/auth";
+import { observeJsonRoute } from "@/lib/funnel-log";
 
 export const dynamic = "force-dynamic";
 
@@ -8,9 +9,13 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await ctx.params;
+  return observeJsonRoute(req, "records", () => revokePost(req, id), "/api/v1/records/" + id + "/revoke");
+}
+
+async function revokePost(req: NextRequest, id: string) {
   try {
     await ensureSchema();
-    const { id } = await ctx.params;
     const body = (await req.json()) as { key_id?: string; signature?: string };
     if (!body.key_id || !body.signature) {
       return NextResponse.json({ error: "missing_signature" }, { status: 400 });

@@ -1,4 +1,15 @@
-export default function Home() {
+import { headers } from "next/headers";
+import { recordDiscovery } from "@/lib/funnel-log";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  try {
+    const h = await headers();
+    recordDiscovery({ headers: h, method: "GET", url: "/" }, "/");
+  } catch {
+    /* fail-safe */
+  }
   return (
     <main style={{ fontFamily: "Arial, sans-serif", maxWidth: 720, margin: "40px auto", color: "#174873" }}>
       <h1>LDE Discovery Index MVP</h1>

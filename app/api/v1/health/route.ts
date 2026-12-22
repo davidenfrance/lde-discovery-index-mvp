@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { termsNotice } from "@/lib/terms";
+import { recordDiscovery } from "@/lib/funnel-log";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  try { recordDiscovery(req, "/api/v1/health"); } catch { /* fail-safe */ }
   return NextResponse.json({
     ok: true,
     service: "lde-discovery-index-mvp",

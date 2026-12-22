@@ -10,10 +10,19 @@ import {
 } from "@/lib/gate-form";
 import { ensureGateSchema, getGateOffer, markGateAccepted } from "@/lib/gate-offers";
 import { declaredQuery, issueQueryReceipts, lifetimeNote } from "@/lib/receipt";
+import { methodNotAllowed, observeJsonRoute } from "@/lib/funnel-log";
 
 export const dynamic = "force-dynamic";
 
+export async function GET(req: NextRequest) {
+  return methodNotAllowed(req, "accept", new URL(req.url).pathname);
+}
+
 export async function POST(req: NextRequest) {
+  return observeJsonRoute(req, "accept", () => acceptPost(req), new URL(req.url).pathname);
+}
+
+async function acceptPost(req: NextRequest) {
   try {
     await ensureGateSchema();
     await ensureSchema();
