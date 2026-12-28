@@ -9,7 +9,7 @@ Vercel project host remains lde-discovery-index-mvp.vercel.app.
 - Wallet ID public key
 
 ## MCP
-POST `/mcp` accepts the 2025-06-18 `initialize` handshake and the 2026-07-28 `server/discover` method. Both eras can list and call the same tools. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.
+POST `/mcp` accepts the 2025-06-18 `initialize` handshake and the 2026-07-28 `server/discover` method. Both eras can list and call the same tools. `DELETE /mcp` ends a Streamable HTTP session with 204 No Content, with or without `Mcp-Session-Id`. `OPTIONS /mcp` returns 204 with `Allow` and CORS headers. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.
 
 ## Endpoints
 - GET https://www.londonagenticnetwork.com/api/v1/health

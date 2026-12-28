@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
-import { GET as mcpGet, POST as mcpPost } from "../app/api/mcp/route";
+import { DELETE as mcpDelete, GET as mcpGet, OPTIONS as mcpOptions, POST as mcpPost } from "../app/api/mcp/route";
 import * as funnel from "../lib/funnel-log";
-import { MCP_PROTOCOL, MCP_PROTOCOL_MODERN } from "../lib/mcp";
+import { handleMcp, MCP_ALLOW, MCP_PROTOCOL, MCP_PROTOCOL_MODERN } from "../lib/mcp";
 
 delete process.env.DATABASE_URL;
 process.env.INDEX_ID = "lde-discovery-index-mvp";
@@ -222,4 +222,76 @@ test("GET /mcp still advertises the initialize protocol and lists supported vers
   assert.equal(r.status, 200);
   assert.equal(r.body.protocol, MCP_PROTOCOL);
   assert.deepEqual(r.body.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL]);
+});
+
+function assertMcpTransportHeaders(res: Response) {
+  assert.equal(res.headers.get("allow"), MCP_ALLOW);
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.equal(res.headers.get("access-control-allow-methods"), MCP_ALLOW);
+  assert.match(res.headers.get("access-control-allow-headers") || "", /Mcp-Session-Id/);
+  assert.match(res.headers.get("access-control-allow-headers") || "", /MCP-Protocol-Version/);
+}
+
+test("DELETE /mcp returns 204 with or without Mcp-Session-Id and is not a funnel event", async () => {
+  const bare = await mcpDelete(req(undefined, {}, "DELETE"));
+  assert.equal(bare.status, 204);
+  assert.equal(await bare.text(), "");
+  assertMcpTransportHeaders(bare);
+
+  const withSession = await mcpDelete(req(undefined, { "mcp-session-id": "sess-test-1" }, "DELETE"));
+  assert.equal(withSession.status, 204);
+  assert.equal(await withSession.text(), "");
+  assertMcpTransportHeaders(withSession);
+
+  await funnel.flush();
+  assert.equal(funnel._memoryEvents().length, 0);
+  const summary = await funnel.summarise({ days: 1 });
+  assert.equal(summary.attempts, 0);
+  assert.equal(summary.byStage.mcp || 0, 0);
+  assert.equal(summary.byStage.discovery || 0, 0);
+  assert.equal(summary.discovery["/mcp"] || 0, 0);
+});
+
+test("OPTIONS /mcp returns 204 with Allow and CORS headers and is not a funnel event", async () => {
+  const res = await mcpOptions(
+    req(undefined, { origin: "https://example.test", "access-control-request-method": "POST" }, "OPTIONS")
+  );
+  assert.equal(res.status, 204);
+  assert.equal(await res.text(), "");
+  assertMcpTransportHeaders(res);
+  assert.match(res.headers.get("access-control-allow-methods") || "", /DELETE/);
+  assert.match(res.headers.get("access-control-allow-methods") || "", /OPTIONS/);
+
+  await funnel.flush();
+  assert.equal(funnel._memoryEvents().length, 0);
+  const summary = await funnel.summarise({ days: 1 });
+  assert.equal(summary.attempts, 0);
+  assert.equal(summary.byStage.mcp || 0, 0);
+  assert.equal(summary.discovery["/mcp"] || 0, 0);
+});
+
+test("PUT and PATCH /mcp stay 405 Method Not Allowed", async () => {
+  for (const method of ["PUT", "PATCH"]) {
+    const r = await jsonOf(await handleMcp(req(undefined, {}, method)));
+    assert.equal(r.status, 405);
+    assert.equal(r.body.error, "method_not_allowed");
+  }
+});
+
+test("GET and POST /mcp still work after DELETE and OPTIONS support", async () => {
+  const g = await jsonOf(await mcpGet(req(undefined, {}, "GET")));
+  assert.equal(g.status, 200);
+  assert.equal(g.body.transport, "streamable-http");
+
+  const listed = await jsonOf(await mcpPost(req({ jsonrpc: "2.0", id: 10, method: "tools/list", params: {} })));
+  assert.equal(listed.status, 200);
+  assert.ok(listed.body.result.tools.some((t: { name: string }) => t.name === "index_identity"));
+
+  const modern = await jsonOf(
+    await mcpPost(
+      req({ jsonrpc: "2.0", id: 11, method: "tools/list", params: { _meta: MODERN_META } }, modernHeaders("tools/list"))
+    )
+  );
+  assert.equal(modern.status, 200);
+  assert.equal(modern.body.result.resultType, "complete");
 });

@@ -118,10 +118,37 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
+export const MCP_ALLOW = "GET, POST, DELETE, OPTIONS";
+
+const MCP_CORS_HEADERS: Record<string, string> = {
+  Allow: MCP_ALLOW,
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": MCP_ALLOW,
+  "Access-Control-Allow-Headers":
+    "Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, MCP-Protocol-Version",
+  "Access-Control-Max-Age": "7200",
+};
+
 function originOf(req: NextRequest): string {
   const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "www.londonagenticnetwork.com";
   const proto = req.headers.get("x-forwarded-proto") || "https";
   return `${proto}://${host}`;
+}
+
+export function mcpCorsHeaders(): Record<string, string> {
+  return { ...MCP_CORS_HEADERS };
+}
+
+function withMcpCors(res: NextResponse): NextResponse {
+  for (const [name, value] of Object.entries(MCP_CORS_HEADERS)) {
+    res.headers.set(name, value);
+  }
+  return res;
+}
+
+function emptyMcp(status: number): NextResponse {
+  return withMcpCors(new NextResponse(null, { status }));
 }
 
 function secretsPresent(value: unknown): boolean {
@@ -338,19 +365,32 @@ function validateModern(req: NextRequest, msg: { id?: unknown; method?: string; 
 }
 
 export async function handleMcp(req: NextRequest): Promise<NextResponse> {
+  if (req.method === "OPTIONS") {
+    return emptyMcp(204);
+  }
+  if (req.method === "DELETE") {
+    // Stateless teardown: accept with or without Mcp-Session-Id.
+    return emptyMcp(204);
+  }
   if (req.method === "GET") {
-    return NextResponse.json({
-      name: "London Digital Escrow Discovery Index",
-      protocol: MCP_PROTOCOL,
-      supportedVersions: [...MCP_SUPPORTED_VERSIONS],
-      endpoint: originOf(req) + "/mcp",
-      transport: "streamable-http",
-      instructions: INSTRUCTIONS,
-    });
+    return withMcpCors(
+      NextResponse.json({
+        name: "London Digital Escrow Discovery Index",
+        protocol: MCP_PROTOCOL,
+        supportedVersions: [...MCP_SUPPORTED_VERSIONS],
+        endpoint: originOf(req) + "/mcp",
+        transport: "streamable-http",
+        instructions: INSTRUCTIONS,
+      })
+    );
   }
   if (req.method !== "POST") {
-    return NextResponse.json({ error: "method_not_allowed" }, { status: 405 });
+    return withMcpCors(NextResponse.json({ error: "method_not_allowed" }, { status: 405 }));
   }
+  return withMcpCors(await handleMcpPost(req));
+}
+
+async function handleMcpPost(req: NextRequest): Promise<NextResponse> {
   let msg: { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> };
   try {
     msg = await req.json();

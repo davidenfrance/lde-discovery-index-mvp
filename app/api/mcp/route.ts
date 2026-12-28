@@ -11,3 +11,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   return observeJsonRoute(req, "mcp", () => handleMcp(req), "/mcp");
 }
+
+export async function DELETE(req: NextRequest) {
+  return handleMcp(req);
+}
+
+export async function OPTIONS(req: NextRequest) {
+  return handleMcp(req);
+}
