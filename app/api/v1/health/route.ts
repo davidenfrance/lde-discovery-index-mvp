@@ -21,9 +21,10 @@ export async function GET(req: NextRequest) {
     },
     mcp: {
       protocol: "2025-06-18",
+      supportedVersions: ["2026-07-28", "2025-06-18"],
       endpoint: "POST /mcp",
       tools: ["index_identity", "index_terms", "list_records", "receipt_offer", "accept_receipt", "verify_receipt"],
-      note: "Sign locally. Do not send a private key, seed, or PEM.",
+      note: "Sign locally. Do not send a private key, seed, or PEM. Newer clients may call server/discover.",
     },
     form_id: "FS-RECEIPT-1.0",
     terms_id: "LDEDI-TERMS-1.0",

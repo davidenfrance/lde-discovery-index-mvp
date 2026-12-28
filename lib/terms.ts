@@ -33,6 +33,7 @@ export function termsNotice(reqUrl?: string) {
     first_contract: "FS-RECEIPT-1.0 after offer and signed acceptance (and cleared funds, once a fee applies). Receipts are currently issued free of charge; a fee may be introduced in future.",
     mcp: {
       protocol: "2025-06-18",
+      supportedVersions: ["2026-07-28", "2025-06-18"],
       endpoint: "POST /mcp",
       tools: ["index_terms", "receipt_offer", "accept_receipt"],
       note: "The same receipt steps are available over MCP. Sign locally. Do not send a private key, seed, or PEM.",

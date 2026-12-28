@@ -44,7 +44,7 @@ export function sitemapXml(): string {
 export function llmsTxt(): string {
   return `# London Digital Escrow Discovery Index
 
-> Public capability index for listed counsel. Thin listings are free notice under LDEDI-TERMS-1.0. A signed receipt is issued under FS-RECEIPT-1.0. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. Adults in a trade or profession only. English law.
+> Public capability index for listed counsel. Thin listings are free notice under LDEDI-TERMS-1.0. A signed receipt is issued under FS-RECEIPT-1.0. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. Adults in a trade or profession only. English Common Law.
 
 ## About
 
@@ -76,7 +76,7 @@ Each listing session_url is https://www.londonagentic.net/api/v1/contact. A live
 - POST ${PUBLIC_BASE}/api/v1/receipt/accept-mvp — accept the offer and receive the signed receipt
 - POST ${PUBLIC_BASE}/api/v1/receipts/verify — verify a receipt
 - GET ${PUBLIC_BASE}/api/v1/records?receipt=1&accept_id= — receipt-graded list after accept
-- POST ${PUBLIC_BASE}/mcp — MCP 2025-06-18 tools: index_identity, index_terms, list_records, receipt_offer, accept_receipt, verify_receipt
+- POST ${PUBLIC_BASE}/mcp — MCP 2025-06-18 initialize handshake, and MCP 2026-07-28 server/discover. Tools: index_identity, index_terms, list_records, receipt_offer, accept_receipt, verify_receipt
 
 Sign locally. Do not send a private key, seed, or PEM.
 

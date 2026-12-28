@@ -8,6 +8,9 @@ Vercel project host remains lde-discovery-index-mvp.vercel.app.
 - Index public key (with the locator)
 - Wallet ID public key
 
+## MCP
+POST `/mcp` accepts the 2025-06-18 `initialize` handshake and the 2026-07-28 `server/discover` method. Both eras can list and call the same tools. Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future.
+
 ## Endpoints
 - GET https://www.londonagenticnetwork.com/api/v1/health
 - GET https://www.londonagenticnetwork.com/api/v1/index-identity

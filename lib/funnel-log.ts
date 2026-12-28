@@ -51,6 +51,8 @@ export type FunnelEvent = {
   outcome: string;
   rpc_method?: string;
   tool?: string;
+  client_name?: string;
+  client_version?: string;
 };
 
 export type FunnelSummary = {
@@ -384,6 +386,8 @@ export function sanitizeEvent(input: Partial<FunnelEvent> & Record<string, unkno
   }
   if (typeof input.rpc_method === "string" && input.rpc_method) event.rpc_method = clip(input.rpc_method, 80);
   if (typeof input.tool === "string" && input.tool) event.tool = clip(input.tool, 40);
+  if (typeof input.client_name === "string" && input.client_name) event.client_name = clip(input.client_name, 80);
+  if (typeof input.client_version === "string" && input.client_version) event.client_version = clip(input.client_version, 40);
   return event;
 }
 
@@ -672,6 +676,13 @@ export function fieldsFrom(
   const rpc_method = request && typeof request.method === "string" ? request.method : undefined;
   const params = request ? asObject(request.params) : null;
   const tool = params && typeof params.name === "string" ? params.name : undefined;
+  const meta = params ? asObject(params._meta) : null;
+  const clientInfo =
+    (params && asObject(params.clientInfo)) ||
+    (meta && asObject(meta["io.modelcontextprotocol/clientInfo"])) ||
+    null;
+  const client_name = clientInfo && typeof clientInfo.name === "string" ? clip(clientInfo.name, 80) : undefined;
+  const client_version = clientInfo && typeof clientInfo.version === "string" ? clip(clientInfo.version, 40) : undefined;
   const receipt_ids = pairs.map((p) => p.receipt_id);
   const target_ids = pairs.map((p) => p.target_id);
   return sanitizeEvent({
@@ -692,6 +703,8 @@ export function fieldsFrom(
     outcome: outcomeFor(stage, status, nested || response),
     rpc_method,
     tool,
+    client_name,
+    client_version,
   });
 }
 

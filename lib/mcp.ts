@@ -7,6 +7,12 @@ import { POST as acceptPost } from "@/app/api/v1/receipt/accept-mvp/route";
 import { POST as verifyPost } from "@/app/api/v1/receipts/verify/route";
 
 export const MCP_PROTOCOL = "2025-06-18";
+export const MCP_PROTOCOL_MODERN = "2026-07-28";
+export const MCP_SUPPORTED_VERSIONS = [MCP_PROTOCOL_MODERN, MCP_PROTOCOL] as const;
+
+const SERVER_INFO = { name: "lde-discovery-index", version: "1.0.0" };
+const DISCOVER_TTL_MS = 3600000;
+const LIST_TTL_MS = 300000;
 
 const INSTRUCTIONS =
   "London Digital Escrow Discovery Index. Read and receipt tools only. " +
@@ -16,7 +22,9 @@ const INSTRUCTIONS =
   "index_terms returns terms_id and terms_hash. " +
   "list_records returns the thin list, or the fat list when interrogator_key_id is supplied. " +
   "receipt_offer then accept_receipt issues the signed QueryReceipt. " +
-  "verify_receipt checks a receipt. This server does not publish, revoke, or open an enquiry.";
+  "verify_receipt checks a receipt. This server does not publish, revoke, or open an enquiry. " +
+  "Receipts are currently issued free of charge ($0 charged); a fee may be introduced in future. " +
+  "English Common Law. Adults in a trade or profession only.";
 
 const FORBIDDEN = ["private_key", "private_key_pem", "seed", "seed_phrase", "secret", "pem"];
 
@@ -203,8 +211,130 @@ export async function callTool(name: string, args: Record<string, unknown>, orig
   return { isError: true, status: 400, body: { error: "unknown_tool", message: `Unknown tool ${name}.` } };
 }
 
-function rpcError(id: unknown, code: number, message: string) {
-  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+function rpcError(id: unknown, code: number, message: string, data?: unknown) {
+  const error: { code: number; message: string; data?: unknown } = { code, message };
+  if (data !== undefined) error.data = data;
+  return { jsonrpc: "2.0", id: id ?? null, error };
+}
+
+function headerOf(req: NextRequest, name: string): string {
+  return String(req.headers.get(name) || "").trim();
+}
+
+function asObject(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function decodeHeaderValue(value: string): string {
+  const raw = String(value || "");
+  if (raw.startsWith("=?base64?") && raw.endsWith("?=")) {
+    try {
+      return Buffer.from(raw.slice(9, -2), "base64").toString("utf8");
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+function requestMeta(params: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  return asObject(params && params._meta);
+}
+
+function metaProtocolVersion(params: Record<string, unknown> | undefined): string {
+  const meta = requestMeta(params);
+  const value = meta && meta["io.modelcontextprotocol/protocolVersion"];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isModernRequest(req: NextRequest, method: string, params: Record<string, unknown> | undefined): boolean {
+  if (method === "initialize" || method === "notifications/initialized" || method === "initialized") return false;
+  const headerVersion = headerOf(req, "mcp-protocol-version");
+  const metaVersion = metaProtocolVersion(params);
+  if (headerVersion === MCP_PROTOCOL_MODERN || metaVersion === MCP_PROTOCOL_MODERN) return true;
+  if (method === "server/discover" && (headerVersion || metaVersion || requestMeta(params))) return true;
+  if (metaVersion && metaVersion !== MCP_PROTOCOL) return true;
+  return false;
+}
+
+function listedTools() {
+  return TOOLS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.inputSchema,
+    annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false },
+  }));
+}
+
+function modernResult(result: Record<string, unknown>) {
+  return {
+    resultType: "complete",
+    ...result,
+    _meta: {
+      "io.modelcontextprotocol/serverInfo": SERVER_INFO,
+    },
+  };
+}
+
+function discoverResult() {
+  return modernResult({
+    supportedVersions: [...MCP_SUPPORTED_VERSIONS],
+    capabilities: { tools: { listChanged: false } },
+    instructions: INSTRUCTIONS,
+    ttlMs: DISCOVER_TTL_MS,
+    cacheScope: "public",
+  });
+}
+
+function jsonRpc(body: unknown, status = 200) {
+  return NextResponse.json(body, { status });
+}
+
+function validateModern(req: NextRequest, msg: { id?: unknown; method?: string; params?: Record<string, unknown> }): NextResponse | null {
+  const params = msg.params || {};
+  const headerVersion = headerOf(req, "mcp-protocol-version");
+  const methodHeader = headerOf(req, "mcp-method");
+  const meta = requestMeta(params);
+  const metaVersion = metaProtocolVersion(params);
+  const capabilities = meta && meta["io.modelcontextprotocol/clientCapabilities"];
+
+  if (!headerVersion && msg.method !== "server/discover") {
+    return jsonRpc(rpcError(msg.id, -32020, "Header mismatch: MCP-Protocol-Version is required"), 400);
+  }
+  if (methodHeader && decodeHeaderValue(methodHeader) !== msg.method) {
+    return jsonRpc(rpcError(msg.id, -32020, "Header mismatch: Mcp-Method does not match the request body"), 400);
+  }
+  if (!methodHeader && msg.method !== "server/discover") {
+    return jsonRpc(rpcError(msg.id, -32020, "Header mismatch: Mcp-Method is required"), 400);
+  }
+  if (msg.method === "tools/call") {
+    const nameHeader = headerOf(req, "mcp-name");
+    const bodyName = typeof params.name === "string" ? params.name : "";
+    if (!nameHeader) {
+      return jsonRpc(rpcError(msg.id, -32020, "Header mismatch: Mcp-Name is required for tools/call"), 400);
+    }
+    if (decodeHeaderValue(nameHeader) !== bodyName) {
+      return jsonRpc(rpcError(msg.id, -32020, "Header mismatch: Mcp-Name does not match the request body"), 400);
+    }
+  }
+  if (msg.method !== "server/discover" && (!metaVersion || capabilities == null || typeof capabilities !== "object" || Array.isArray(capabilities))) {
+    return jsonRpc(rpcError(msg.id, -32602, "Invalid params: missing required _meta protocol fields"), 400);
+  }
+  if (headerVersion && metaVersion && headerVersion !== metaVersion) {
+    return jsonRpc(rpcError(msg.id, -32020, "Header mismatch: MCP-Protocol-Version does not match _meta"), 400);
+  }
+  const requested = metaVersion || headerVersion;
+  if (msg.method !== "server/discover" && requested && requested !== MCP_PROTOCOL_MODERN) {
+    return jsonRpc(
+      rpcError(msg.id, -32022, "Unsupported protocol version", {
+        supported: [...MCP_SUPPORTED_VERSIONS],
+        requested,
+      }),
+      400
+    );
+  }
+  return null;
 }
 
 export async function handleMcp(req: NextRequest): Promise<NextResponse> {
@@ -212,6 +342,7 @@ export async function handleMcp(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       name: "London Digital Escrow Discovery Index",
       protocol: MCP_PROTOCOL,
+      supportedVersions: [...MCP_SUPPORTED_VERSIONS],
       endpoint: originOf(req) + "/mcp",
       transport: "streamable-http",
       instructions: INSTRUCTIONS,
@@ -231,12 +362,14 @@ export async function handleMcp(req: NextRequest): Promise<NextResponse> {
   }
   const isNotification = msg.id === undefined;
   const origin = originOf(req);
+  const params = msg.params || {};
+  const modern = isModernRequest(req, msg.method, params);
 
   if (msg.method === "initialize") {
     const result = {
       protocolVersion: MCP_PROTOCOL,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "lde-discovery-index", version: "1.0.0" },
+      serverInfo: SERVER_INFO,
       instructions: INSTRUCTIONS,
     };
     return NextResponse.json({ jsonrpc: "2.0", id: msg.id ?? null, result });
@@ -244,25 +377,31 @@ export async function handleMcp(req: NextRequest): Promise<NextResponse> {
   if (msg.method === "notifications/initialized" || msg.method === "initialized") {
     return new NextResponse(null, { status: 202 });
   }
+
+  if (modern) {
+    const invalid = validateModern(req, msg);
+    if (invalid) return invalid;
+  }
+
+  if (msg.method === "server/discover") {
+    return NextResponse.json({ jsonrpc: "2.0", id: msg.id ?? null, result: discoverResult() });
+  }
   if (msg.method === "ping") {
+    if (modern) return jsonRpc(rpcError(msg.id, -32601, "Method not found: ping"), 404);
     return NextResponse.json({ jsonrpc: "2.0", id: msg.id ?? null, result: {} });
   }
   if (msg.method === "tools/list") {
+    const tools = listedTools();
+    const result = modern
+      ? modernResult({ tools, ttlMs: LIST_TTL_MS, cacheScope: "public" })
+      : { tools };
     return NextResponse.json({
       jsonrpc: "2.0",
       id: msg.id ?? null,
-      result: {
-        tools: TOOLS.map((t) => ({
-          name: t.name,
-          description: t.description,
-          inputSchema: t.inputSchema,
-          annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false },
-        })),
-      },
+      result,
     });
   }
   if (msg.method === "tools/call") {
-    const params = msg.params || {};
     const name = typeof params.name === "string" ? params.name : "";
     const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
     const known = TOOLS.some((t) => t.name === name);
@@ -270,23 +409,26 @@ export async function handleMcp(req: NextRequest): Promise<NextResponse> {
     try {
       const out = await callTool(name, args, origin, clientHeaders(req));
       const isError = out.isError || out.status >= 400;
+      const result = {
+        content: [{ type: "text", text: JSON.stringify(out.body) }],
+        isError,
+      };
       return NextResponse.json({
         jsonrpc: "2.0",
         id: msg.id ?? null,
-        result: {
-          content: [{ type: "text", text: JSON.stringify(out.body) }],
-          isError,
-        },
+        result: modern ? modernResult(result) : result,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "tool_failed";
+      const result = { content: [{ type: "text", text: JSON.stringify({ error: message }) }], isError: true };
       return NextResponse.json({
         jsonrpc: "2.0",
         id: msg.id ?? null,
-        result: { content: [{ type: "text", text: JSON.stringify({ error: message }) }], isError: true },
+        result: modern ? modernResult(result) : result,
       });
     }
   }
   if (isNotification) return new NextResponse(null, { status: 202 });
+  if (modern) return jsonRpc(rpcError(msg.id, -32601, `Method not found: ${msg.method}`), 404);
   return NextResponse.json(rpcError(msg.id, -32601, `Method not found: ${msg.method}`));
 }
